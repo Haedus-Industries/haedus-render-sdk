@@ -110,6 +110,25 @@ EDITS = {
          '''      if (is_win && !skia_use_mingw) {
         cflags += [ "/w" ]'''),
     ],
+    "modules/skcms/BUILD.gn": [
+        # skcms SIMD variants: use GNU -mavx2/-mavx512 under mingw, not clang-cl /clang: passthrough.
+        ('''  if (is_win) {
+    if (is_clang) {
+      cflags = [
+        "/clang:-mavx2",''',
+         '''  if (is_win && !skia_use_mingw) {
+    if (is_clang) {
+      cflags = [
+        "/clang:-mavx2",'''),
+        ('''  if (is_win) {
+    if (is_clang) {
+      cflags = [
+        "/clang:-mavx512f",''',
+         '''  if (is_win && !skia_use_mingw) {
+    if (is_clang) {
+      cflags = [
+        "/clang:-mavx512f",'''),
+    ],
 }
 
 
