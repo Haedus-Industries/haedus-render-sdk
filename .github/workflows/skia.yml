@@ -1,0 +1,68 @@
+# Builds the static Skia package Haedus consumes and publishes it to a GitHub Release.
+# The Haedus release workflow then points SKIA_LINUX_URL / SKIA_WINDOWS_URL at these release assets.
+name: skia
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Targets to build
+        type: choice
+        default: both
+        options: [both, linux-x64, windows-x64]
+
+permissions:
+  contents: write
+
+env:
+  LLVM_MINGW_URL: https://github.com/mstorsjo/llvm-mingw/releases/download/20250528/llvm-mingw-20250528-ucrt-ubuntu-22.04-x86_64.tar.xz
+
+jobs:
+  linux-x64:
+    if: ${{ inputs.targets == 'both' || inputs.targets == 'linux-x64' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang 20 and build tools
+        run: |
+          set -eux
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          sudo bash /tmp/llvm.sh 20
+          sudo apt-get install -y --no-install-recommends llvm-20 python3 git curl
+          test -x /usr/lib/llvm-20/bin/llvm-ar
+      - name: Build Skia package
+        run: TARGET=linux-x64 LOCK=config/render-sdk.json LLVM_BIN=/usr/lib/llvm-20/bin OUT=dist scripts/build_skia.sh
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          tag="skia-$(python3 -c 'import json;print(json.load(open("config/render-sdk.json"))["skia"]["revision"][:12])')"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Skia $tag" --notes "Haedus static Skia packages for ${tag#skia-}."
+          gh release upload "$tag" dist/skia-linux-x64.tar.gz --clobber
+
+  windows-x64:
+    if: ${{ inputs.targets == 'both' || inputs.targets == 'windows-x64' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get install -y --no-install-recommends python3 git curl xz-utils
+      - name: Fetch llvm-mingw UCRT toolchain (LLVM 20)
+        run: |
+          set -eux
+          mkdir -p deps/llvm-mingw
+          curl -fsSL "$LLVM_MINGW_URL" -o /tmp/llvm-mingw.tar.xz
+          tar -xf /tmp/llvm-mingw.tar.xz -C deps/llvm-mingw --strip-components=1
+      # The Windows package needs this repo's ICU-data-in-static-archive and no-CFG/emulated-TLS
+      # runtime patches applied in build_skia.sh before it can pass the Haedus Windows gates.
+      - name: Build Skia package
+        run: TARGET=windows-x64 LOCK=config/render-sdk.json LLVM_BIN="$PWD/deps/llvm-mingw/bin" OUT=dist scripts/build_skia.sh
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          tag="skia-$(python3 -c 'import json;print(json.load(open("config/render-sdk.json"))["skia"]["revision"][:12])')"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Skia $tag" --notes "Haedus static Skia packages for ${tag#skia-}."
+          gh release upload "$tag" dist/skia-windows-x64.tar.gz --clobber

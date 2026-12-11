@@ -1,0 +1,5 @@
+dist/
+build-skia/
+build-openssl/
+deps/
+__pycache__/

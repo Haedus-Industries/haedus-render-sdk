@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Build the static Skia package Haedus consumes, for one target, then emit its manifest and tarball.
+#
+# Inputs (environment):
+#   TARGET        linux-x64 | windows-x64
+#   LOCK          path to the Haedus config/render-sdk.json (source of revision + skia_defines)
+#   OUT           output directory for the package tree and the tarball (default: dist)
+#   LLVM_BIN      directory holding clang/clang++/llvm-ar (linux: Clang 20; windows: llvm-mingw UCRT bin)
+#
+# The GN configuration mirrors the reference package's recorded gn_args. The renderer's extra
+# SK_R32_SHIFT=16 (Linux) is a Haedus compile define, not a Skia build arg, so it is not set here.
+#
+# NOTE (windows-x64): the reference Windows package embeds ICU data inside the static archive
+# (manifest patch_profile "windows-icu-data-in-static-archive-v1") so the host needs no icudtl.dat,
+# and it is built with the llvm-mingw UCRT libc++ ABI using compiler-rt emulated TLS without CFG.
+# Apply that ICU-data patch and runtime configuration in this dependency repo before shipping a
+# Windows package; a stock build will fail the Haedus Windows ICU-data and TLS gates.
+set -euo pipefail
+
+TARGET="${TARGET:?set TARGET to linux-x64 or windows-x64}"
+LOCK="${LOCK:?set LOCK to config/render-sdk.json}"
+OUT="${OUT:-dist}"
+here="$(cd "$(dirname "$0")" && pwd)"
+
+revision="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["skia"]["revision"])' "$LOCK")"
+repo="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["skia"]["repository"])' "$LOCK")"
+
+work="$(pwd)/build-skia"
+rm -rf "$work" "$OUT"
+mkdir -p "$work" "$OUT"
+
+# depot_tools provides gn and ninja and Skia's fetch tooling.
+if [ ! -d "$work/depot_tools" ]; then
+  git -C "$work" clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git
+fi
+export PATH="$work/depot_tools:$PATH"
+
+git -C "$work" clone "$repo" skia
+git -C "$work/skia" checkout "$revision"
+python3 "$work/skia/tools/git-sync-deps"
+
+cc="${LLVM_BIN}/clang"; cxx="${LLVM_BIN}/clang++"; ar="${LLVM_BIN}/llvm-ar"
+case "$TARGET" in
+  linux-x64)   target_os=linux; cc_prefix="";                       ;;
+  windows-x64) target_os=win;   cc_prefix="x86_64-w64-mingw32-";    ;;
+  *) echo "unknown TARGET $TARGET" >&2; exit 2 ;;
+esac
+cc="${LLVM_BIN}/${cc_prefix}clang"; cxx="${LLVM_BIN}/${cc_prefix}clang++"
+
+# skia_defines come from the lock; render-time-only defines are not Skia build args.
+mapfile -t defines < <(python3 -c 'import json,sys;[print(d) for d in json.load(open(sys.argv[1]))["skia_defines"]]' "$LOCK")
+extra_defines="$(printf '"-D%s",' "${defines[@]}")"
+
+mkdir -p "$work/skia/out/Release"
+cat > "$work/skia/out/Release/args.gn" <<EOF
+is_official_build=true
+is_debug=false
+is_component_build=false
+is_trivial_abi=false
+target_cpu="x64"
+target_os="${target_os}"
+werror=false
+skia_enable_ganesh=true
+skia_enable_graphite=false
+skia_enable_tools=false
+skia_enable_pdf=false
+skia_enable_skottie=false
+skia_enable_svg=false
+skia_enable_skshaper=true
+skia_enable_skunicode=true
+skia_disable_tracing=true
+skia_use_gl=true
+skia_gl_standard="gl"
+skia_use_egl=false
+skia_use_x11=false
+skia_use_vulkan=false
+skia_use_fontconfig=false
+skia_use_freetype=true
+skia_use_system_freetype2=false
+skia_use_freetype_woff2=true
+skia_enable_fontmgr_custom_empty=true
+skia_use_harfbuzz=true
+skia_use_system_harfbuzz=false
+skia_use_icu=true
+skia_use_system_icu=false
+skia_use_wuffs=true
+skia_use_libjpeg_turbo_decode=true
+skia_use_libjpeg_turbo_encode=true
+skia_use_system_libjpeg_turbo=false
+skia_use_libpng_decode=true
+skia_use_libpng_encode=true
+skia_use_system_libpng=false
+skia_use_libwebp_decode=true
+skia_use_libwebp_encode=true
+skia_use_system_libwebp=false
+skia_use_system_zlib=false
+cc="${cc}"
+cxx="${cxx}"
+ar="${ar}"
+extra_cflags=[${extra_defines}"-ffile-prefix-map=${work}/skia=."]
+EOF
+
+( cd "$work/skia" && gn gen out/Release && ninja -C out/Release skia skshaper skunicode_core skunicode_icu )
+
+# Assemble the package tree. Extra files are permitted; the required headers and archives must exist.
+pkg="$OUT/skia"
+mkdir -p "$pkg/lib" "$pkg/opengl/GL" "$pkg/opengl/KHR" "$pkg/src/core"
+cp "$work"/skia/out/Release/*.a "$pkg/lib/"
+cp -r "$work/skia/include" "$pkg/include"
+cp -r "$work/skia/modules" "$pkg/modules"
+for header in SkChecksum.h SkMathPriv.h SkTHash.h SkTLazy.h SkUTF.h; do
+  cp "$work/skia/src/core/$header" "$pkg/src/core/$header"
+done
+cp "$work/skia/LICENSE" "$pkg/LICENSE"
+
+# Khronos OpenGL headers (the host needs GL/glext.h; the rest match the reference package).
+base=https://registry.khronos.org
+for name in glcorearb.h glext.h glxext.h wgl.h wglext.h; do
+  curl -fsSL "$base/OpenGL/api/GL/$name" -o "$pkg/opengl/GL/$name"
+done
+curl -fsSL "$base/EGL/api/KHR/khrplatform.h" -o "$pkg/opengl/KHR/khrplatform.h"
+
+compiler_version="$("$cxx" --version)"
+compiler=Clang
+python3 "$here/make_manifest.py" "$pkg" --lock "$LOCK" --target "$TARGET" \
+  --compiler "$compiler" --compiler-version "$compiler_version"
+
+tar -C "$OUT" -czf "$OUT/skia-$TARGET.tar.gz" skia
+echo "package: $OUT/skia-$TARGET.tar.gz"
+sha256sum "$OUT/skia-$TARGET.tar.gz"

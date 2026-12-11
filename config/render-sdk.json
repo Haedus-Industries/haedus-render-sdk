@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "profile": "haedus-render-sdk-v1",
+  "skia": {
+    "repository": "https://skia.googlesource.com/skia.git",
+    "revision": "41fd196d73e0b50ab25a24f3a825d01994c5a54e"
+  },
+  "tools": {"llvm_major": 20},
+  "targets": {
+    "linux-x64": {"compilers": ["Clang", "GNU"], "runtime": "system", "tls_model": "native", "thread_safe_statics": true},
+    "windows-x64": {"compilers": ["Clang"], "runtime": "mingw-ucrt-libc++-static", "tls_model": "compiler-rt-emulated", "thread_safe_statics": true}
+  },
+  "skia_defines": [
+    "SK_GL", "SK_GANESH", "SK_ASSUME_GL=1", "SK_DISABLE_TRACING",
+    "SK_SHAPER_PRIMITIVE_AVAILABLE", "SK_SHAPER_HARFBUZZ_AVAILABLE",
+    "SK_SHAPER_UNICODE_AVAILABLE", "SK_UNICODE_AVAILABLE",
+    "SK_UNICODE_ICU_IMPLEMENTATION", "SK_CODEC_DECODES_BMP", "SK_CODEC_DECODES_WBMP"
+  ]
+}
