@@ -113,7 +113,12 @@ EOF
 # Assemble the package tree. Extra files are permitted; the required headers and archives must exist.
 pkg="$OUT/skia"
 mkdir -p "$pkg/lib" "$pkg/opengl/GL" "$pkg/opengl/KHR" "$pkg/src/core"
-cp "$work"/skia/out/Release/*.a "$pkg/lib/"
+# Copy exactly the archives the reference package ships (the four primary libraries plus their real
+# static dependencies); do not sweep unused build by-products such as allocator/raw_ptr/dng_sdk/piex.
+for a in skia skshaper skunicode_core skunicode_icu \
+         brotli freetype2 harfbuzz icu jpeg jpeg12 jpeg16 png skcms webp webp_sse41 wuffs zlib; do
+  cp "$work/skia/out/Release/lib$a.a" "$pkg/lib/lib$a.a"
+done
 cp -r "$work/skia/include" "$pkg/include"
 cp -r "$work/skia/modules" "$pkg/modules"
 for header in SkChecksum.h SkMathPriv.h SkTHash.h SkTLazy.h SkUTF.h; do
@@ -122,11 +127,12 @@ done
 cp "$work/skia/LICENSE" "$pkg/LICENSE"
 
 # Khronos OpenGL headers (the host needs GL/glext.h; the rest match the reference package).
-base=https://registry.khronos.org
+gl=https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GL
+khr=https://raw.githubusercontent.com/KhronosGroup/EGL-Registry/main/api/KHR
 for name in glcorearb.h glext.h glxext.h wgl.h wglext.h; do
-  curl -fsSL "$base/OpenGL/api/GL/$name" -o "$pkg/opengl/GL/$name"
+  curl -fsSL "$gl/$name" -o "$pkg/opengl/GL/$name"
 done
-curl -fsSL "$base/EGL/api/KHR/khrplatform.h" -o "$pkg/opengl/KHR/khrplatform.h"
+curl -fsSL "$khr/khrplatform.h" -o "$pkg/opengl/KHR/khrplatform.h"
 
 compiler_version="$("$cxx" --version)"
 compiler=Clang
