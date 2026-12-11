@@ -140,6 +140,21 @@ EDITS = {
          '''  if (is_win && !skia_use_mingw) {
     cflags = [ "/arch:AVX512" ]'''),
     ],
+    "gn/portable/BUILD.gn": [
+        # add_exceptions / add_rtti: GNU -fexceptions/-frtti under mingw, not MSVC /EHsc//GR.
+        ('''config("add_exceptions") {
+  if (is_win) {
+    cflags_cc = [ "/EHsc" ]''',
+         '''config("add_exceptions") {
+  if (is_win && !skia_use_mingw) {
+    cflags_cc = [ "/EHsc" ]'''),
+        ('''config("add_rtti") {
+  if (is_win) {
+    cflags_cc = [ "/GR" ]''',
+         '''config("add_rtti") {
+  if (is_win && !skia_use_mingw) {
+    cflags_cc = [ "/GR" ]'''),
+    ],
 }
 
 
