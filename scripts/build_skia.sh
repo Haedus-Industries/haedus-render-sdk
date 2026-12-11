@@ -48,6 +48,8 @@ cc="${LLVM_BIN}/${cc_prefix}clang"; cxx="${LLVM_BIN}/${cc_prefix}clang++"
 
 extra_target_cflags=""
 if [ "$TARGET" = windows-x64 ]; then
+  # Build target_os=win with the llvm-mingw (GNU ABI) toolchain instead of MSVC.
+  python3 "$here/patch_skia_windows_mingw.py" "$work/skia"
   # Embed ICU data in the static archive (llvm-mingw assembles the data .S) so the host needs no
   # icudtl.dat and the Haedus Windows ICU-data gate passes.
   python3 "$here/patch_skia_windows_icu.py" "$work/skia"
@@ -107,6 +109,9 @@ cxx="${cxx}"
 ar="${ar}"
 extra_cflags=[${extra_defines}${extra_target_cflags}"-ffile-prefix-map=${work}/skia=."]
 EOF
+if [ "$TARGET" = windows-x64 ]; then
+  printf 'skia_use_mingw=true\nis_clang=true\n' >> "$work/skia/out/Release/args.gn"
+fi
 
 ( cd "$work/skia" && ./bin/gn gen out/Release && ninja -C out/Release skia skshaper skunicode_core skunicode_icu )
 
