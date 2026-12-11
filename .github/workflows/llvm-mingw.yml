@@ -1,0 +1,37 @@
+# Rebuilds the llvm-mingw runtimes with emulated TLS and no CFG and publishes the toolchain, so the
+# Haedus Windows host passes the manual-map loader's TLS and load-configuration gates. Point the
+# Haedus release workflow's LLVM_MINGW_URL variable at this release asset.
+name: llvm-mingw-emutls
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: llvm-mingw release tag (LLVM 20)
+        type: string
+        default: "20250528"
+
+permissions:
+  contents: write
+
+jobs:
+  llvm-mingw-emutls:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          set -eux
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build git curl xz-utils make autoconf automake libtool python3
+      - name: Rebuild runtimes with emulated TLS
+        run: LLVM_MINGW_TAG='${{ inputs.tag }}' OUT=dist scripts/build_llvm_mingw_emutls.sh
+      - name: Publish to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          tag="llvm-mingw-emutls-${{ inputs.tag }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "llvm-mingw emulated-TLS ${{ inputs.tag }}" --notes "llvm-mingw ${{ inputs.tag }} with emulated-TLS, no-CFG runtimes for the Haedus manual-map loader."
+          gh release upload "$tag" dist/llvm-mingw-emutls.tar.xz --clobber
