@@ -10,11 +10,11 @@
 # The GN configuration mirrors the reference package's recorded gn_args. The renderer's extra
 # SK_R32_SHIFT=16 (Linux) is a Haedus compile define, not a Skia build arg, so it is not set here.
 #
-# NOTE (windows-x64): the reference Windows package embeds ICU data inside the static archive
-# (manifest patch_profile "windows-icu-data-in-static-archive-v1") so the host needs no icudtl.dat,
-# and it is built with the llvm-mingw UCRT libc++ ABI using compiler-rt emulated TLS without CFG.
-# Apply that ICU-data patch and runtime configuration in this dependency repo before shipping a
-# Windows package; a stock build will fail the Haedus Windows ICU-data and TLS gates.
+# For windows-x64 this script applies patch_skia_windows_icu.py, which embeds ICU data inside the
+# static archive (manifest patch_profile "windows-icu-data-in-static-archive-v1") so the host needs
+# no icudtl.dat, and it builds with compiler-rt emulated TLS. It relies on an llvm-mingw UCRT
+# toolchain whose libc++/CRT runtimes satisfy the Haedus no-CFG, emulated-TLS native-runtime gate;
+# if the stock llvm-mingw runtimes are rejected, supply a gate-satisfying llvm-mingw via LLVM_BIN.
 set -euo pipefail
 
 TARGET="${TARGET:?set TARGET to linux-x64 or windows-x64}"
@@ -46,6 +46,15 @@ case "$TARGET" in
   *) echo "unknown TARGET $TARGET" >&2; exit 2 ;;
 esac
 cc="${LLVM_BIN}/${cc_prefix}clang"; cxx="${LLVM_BIN}/${cc_prefix}clang++"
+
+extra_target_cflags=""
+if [ "$TARGET" = windows-x64 ]; then
+  # Embed ICU data in the static archive (llvm-mingw assembles the data .S) so the host needs no
+  # icudtl.dat and the Haedus Windows ICU-data gate passes.
+  python3 "$here/patch_skia_windows_icu.py" "$work/skia"
+  # The host maps the runtime manually; its TLS gate rejects static TLS, so use emulated TLS.
+  extra_target_cflags='"-femulated-tls",'
+fi
 
 # skia_defines come from the lock; render-time-only defines are not Skia build args.
 mapfile -t defines < <(python3 -c 'import json,sys;[print(d) for d in json.load(open(sys.argv[1]))["skia_defines"]]' "$LOCK")
@@ -97,7 +106,7 @@ skia_use_system_zlib=false
 cc="${cc}"
 cxx="${cxx}"
 ar="${ar}"
-extra_cflags=[${extra_defines}"-ffile-prefix-map=${work}/skia=."]
+extra_cflags=[${extra_defines}${extra_target_cflags}"-ffile-prefix-map=${work}/skia=."]
 EOF
 
 ( cd "$work/skia" && gn gen out/Release && ninja -C out/Release skia skshaper skunicode_core skunicode_icu )

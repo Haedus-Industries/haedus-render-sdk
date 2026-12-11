@@ -18,6 +18,8 @@ giving the project a reproducible, automated source of the packages.
 - `scripts/make_manifest.py` — emits `manifest.json` in the exact shape
   `native/src/render/CMakeLists.txt` verifies. Validated to reproduce every CMake-checked field of a
   known-good Linux package.
+- `scripts/patch_skia_windows_icu.py` — patches the Skia checkout so the Windows build embeds ICU
+  data in the static archive (no runtime `icudtl.dat`). Applied automatically by `build_skia.sh`.
 - `scripts/build_openssl_ucrt.sh` — builds Windows x64 UCRT static OpenSSL for the host linker.
 - `.github/workflows/skia.yml`, `.github/workflows/openssl.yml` — run the builds and publish
   releases.
@@ -39,13 +41,13 @@ giving the project a reproducible, automated source of the packages.
 - **Linux Skia** — the GN configuration and packaging mirror a known-good reference package, and the
   manifest generator is verified against it. The Skia build itself runs only in CI; expect to pin a
   working depot_tools / `git-sync-deps` revision on the first run.
-- **Windows Skia** — not yet shippable from a stock build. The reference Windows package embeds ICU
-  data inside the static archive (manifest `patch_profile`
-  `windows-icu-data-in-static-archive-v1`) and is built with the llvm-mingw UCRT libc++ ABI using
-  compiler-rt emulated TLS without CFG. Apply that ICU-data patch and runtime configuration here, in
-  `build_skia.sh`, before publishing a Windows package; otherwise the Haedus Windows ICU-data and
-  native-runtime TLS gates reject it. If the stock llvm-mingw runtimes fail the TLS/CFG gate, build a
-  gate-satisfying llvm-mingw in this repository and point the workflows at it.
+- **Windows Skia** — `build_skia.sh` applies `patch_skia_windows_icu.py` to embed ICU data in the
+  static archive (verified to apply cleanly against the locked Skia revision) and builds with
+  `-femulated-tls`, so the Haedus Windows ICU-data and TLS gates are addressed in the build. The
+  remaining dependency is the toolchain: it needs an llvm-mingw UCRT whose libc++/CRT runtimes
+  satisfy the no-CFG, emulated-TLS native-runtime gate. If the stock llvm-mingw runtimes are
+  rejected, build a gate-satisfying llvm-mingw in this repository and set `LLVM_MINGW_URL`. The full
+  Skia Windows cross build runs only in CI and is not yet end-to-end verified.
 - **OpenSSL UCRT** — built with `no-shared no-pinshared no-asm` and `-femulated-tls` so it needs no
   perlasm SEH fix and satisfies the host's manual-map loader. Verify it passes the Haedus Windows
   PE-import and TLS gates on the first cross build.

@@ -54,8 +54,9 @@ jobs:
           mkdir -p deps/llvm-mingw
           curl -fsSL "$LLVM_MINGW_URL" -o /tmp/llvm-mingw.tar.xz
           tar -xf /tmp/llvm-mingw.tar.xz -C deps/llvm-mingw --strip-components=1
-      # The Windows package needs this repo's ICU-data-in-static-archive and no-CFG/emulated-TLS
-      # runtime patches applied in build_skia.sh before it can pass the Haedus Windows gates.
+      # build_skia.sh applies the ICU-data-in-static-archive patch and builds with emulated TLS.
+      # If the stock llvm-mingw runtimes fail the Haedus no-CFG/emulated-TLS gate, set LLVM_MINGW_URL
+      # to a gate-satisfying toolchain built in this repo.
       - name: Build Skia package
         run: TARGET=windows-x64 LOCK=config/render-sdk.json LLVM_BIN="$PWD/deps/llvm-mingw/bin" OUT=dist scripts/build_skia.sh
       - name: Publish to release
