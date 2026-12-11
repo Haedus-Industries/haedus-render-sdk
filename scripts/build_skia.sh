@@ -110,7 +110,7 @@ ar="${ar}"
 extra_cflags=[${extra_defines}${extra_target_cflags}"-ffile-prefix-map=${work}/skia=."]
 EOF
 if [ "$TARGET" = windows-x64 ]; then
-  printf 'skia_use_mingw=true\nis_clang=true\n' >> "$work/skia/out/Release/args.gn"
+  printf 'skia_use_mingw=true\n' >> "$work/skia/out/Release/args.gn"
 fi
 
 ( cd "$work/skia" && ./bin/gn gen out/Release && ninja -C out/Release skia skshaper skunicode_core skunicode_icu )
