@@ -29,15 +29,14 @@ work="$(pwd)/build-skia"
 rm -rf "$work" "$OUT"
 mkdir -p "$work" "$OUT"
 
-# depot_tools provides gn and ninja and Skia's fetch tooling.
-if [ ! -d "$work/depot_tools" ]; then
-  git -C "$work" clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git
-fi
-export PATH="$work/depot_tools:$PATH"
-
+# Clone Skia at the locked revision and sync its third-party dependencies.
 git -C "$work" clone "$repo" skia
 git -C "$work/skia" checkout "$revision"
 python3 "$work/skia/tools/git-sync-deps"
+# Skia fetches its own pinned gn and ninja; depot_tools is not used (its python wrapper shadows
+# the system python3 and is not bootstrapped on CI runners).
+( cd "$work/skia" && python3 bin/fetch-gn && python3 bin/fetch-ninja )
+export PATH="$work/skia/bin:$work/skia/third_party/ninja:$PATH"
 
 cc="${LLVM_BIN}/clang"; cxx="${LLVM_BIN}/clang++"; ar="${LLVM_BIN}/llvm-ar"
 case "$TARGET" in
@@ -109,7 +108,7 @@ ar="${ar}"
 extra_cflags=[${extra_defines}${extra_target_cflags}"-ffile-prefix-map=${work}/skia=."]
 EOF
 
-( cd "$work/skia" && gn gen out/Release && ninja -C out/Release skia skshaper skunicode_core skunicode_icu )
+( cd "$work/skia" && ./bin/gn gen out/Release && ninja -C out/Release skia skshaper skunicode_core skunicode_icu )
 
 # Assemble the package tree. Extra files are permitted; the required headers and archives must exist.
 pkg="$OUT/skia"

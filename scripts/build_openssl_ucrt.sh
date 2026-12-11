@@ -28,17 +28,21 @@ curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-${OPENS
 tar -C "$work" -xf "$work/openssl.tar.gz"
 src="$work/openssl-${OPENSSL_VERSION}"
 
+out_abs="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 cd "$src"
+# CC is the full llvm-mingw triple driver (no --cross-compile-prefix, which would double the name);
+# llvm-ar/llvm-ranlib understand COFF so the static index is valid for lld.
 ./Configure mingw64 \
   no-shared no-pinshared no-asm no-tests no-apps \
-  --cross-compile-prefix=x86_64-w64-mingw32- \
+  --libdir=lib \
   CC="x86_64-w64-mingw32-clang" \
+  AR="llvm-ar" RANLIB="llvm-ranlib" RC="x86_64-w64-mingw32-windres" \
   CFLAGS="-O2 -femulated-tls" \
-  --prefix="$OUT/openssl" --openssldir="$OUT/openssl/ssl"
+  --prefix="$out_abs/openssl" --openssldir="$out_abs/openssl/ssl"
 make -j"$(nproc)"
 make install_sw
 
-test -f "$OUT/openssl/lib/libcrypto.a" || { echo "libcrypto.a missing"; exit 1; }
-tar -C "$OUT" -czf "$OUT/openssl-ucrt.tar.gz" openssl
-echo "package: $OUT/openssl-ucrt.tar.gz"
-sha256sum "$OUT/openssl-ucrt.tar.gz"
+test -f "$out_abs/openssl/lib/libcrypto.a" || { echo "libcrypto.a missing"; exit 1; }
+tar -C "$out_abs" -czf "$out_abs/openssl-ucrt.tar.gz" openssl
+echo "package: $out_abs/openssl-ucrt.tar.gz"
+sha256sum "$out_abs/openssl-ucrt.tar.gz"
