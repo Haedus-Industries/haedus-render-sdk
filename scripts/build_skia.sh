@@ -84,6 +84,7 @@ skia_gl_standard="gl"
 skia_use_egl=false
 skia_use_x11=false
 skia_use_vulkan=false
+skia_use_partition_alloc=false
 skia_use_fontconfig=false
 skia_use_freetype=true
 skia_use_system_freetype2=false
